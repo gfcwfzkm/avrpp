@@ -9,7 +9,9 @@ FetchContent_MakeAvailable(doctest)
 include(${doctest_SOURCE_DIR}/scripts/cmake/doctest.cmake)
 
 add_executable(avrpp_tests
+    test_main.cpp
     test_regfile.cpp
+    test_alu.cpp
 )
 target_link_libraries(avrpp_tests PRIVATE avrpp_rtl doctest::doctest)
 

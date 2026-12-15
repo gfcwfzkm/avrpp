@@ -8,6 +8,17 @@
 
 namespace avrpp {
 
+/**
+ * @brief Extract bit from value
+ * 
+ * Extracts the bitvalue from a value as boolean
+ */
+template <std::size_t B, typename T>
+constexpr bool Bit(T val) noexcept {
+  static_assert(B < sizeof(T) * 8, "Bit index out of range");
+  return ((val >> B) & T{1}) != 0;
+}
+
 /** All the different AVR variants */
 enum class SubVariant : uint8_t {
   AVR1,         // 1995 Minimal Core (AT90S1200: 3-level HW stack, no SRAM)
@@ -30,7 +41,7 @@ struct CoreConfig {
   SubVariant id;
   bool       is_avrrc;  // True: Only R16..R31 exist
 
-  [[nodiscard]] constexpr std::size_t num_gprs() const noexcept {
+  [[nodiscard]] constexpr std::size_t number_of_workregs() const noexcept {
     return is_avrrc ? 16 : 32;
   }
 };
@@ -59,6 +70,17 @@ namespace Presets {
   }
   return "unknown";
 }
+
+namespace SregBit {
+  inline constexpr uint8_t C = 0; // Carry Flag
+  inline constexpr uint8_t Z = 1; // Zero Flag
+  inline constexpr uint8_t N = 2; // Negative flag
+  inline constexpr uint8_t V = 3; // Two's Complement Overflow Flag
+  inline constexpr uint8_t S = 4; // Sign Flag
+  inline constexpr uint8_t H = 5; // Half Carry Flag
+  inline constexpr uint8_t T = 6; // Transfer Bit
+  inline constexpr uint8_t I = 7; // Global Interrupt Enable Bit
+};
 
 }  // namespace avrpp
 #endif // AVR_CONFIG_HPP_

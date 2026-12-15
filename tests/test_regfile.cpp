@@ -3,7 +3,7 @@
 // The register file is tested only through its ports, the way the CPU (and later the VHDL) uses it:
 // set the inputs of a RegFileReadPort and call eval_read_comb() to read, fill a RegFileWritePort and
 // call tick_write_seq() for one clock edge to write.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+// The doctest main() lives in test_main.cpp.
 #include <doctest/doctest.h>
 
 #include <cstdint>

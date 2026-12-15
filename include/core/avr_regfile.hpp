@@ -43,7 +43,7 @@ struct RegFileWritePort {
 template <CoreConfig Config>
 class RegisterFile {
 public:
-  static constexpr std::size_t kNumRegs = Config.num_gprs();
+  static constexpr std::size_t kNumRegs = Config.number_of_workregs();
   
   static constexpr std::size_t physical_index(uint8_t architecture_reg) noexcept {
     if constexpr (Config.is_avrrc) {
