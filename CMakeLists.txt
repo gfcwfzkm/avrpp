@@ -5,6 +5,8 @@ project(avrpp VERSION 0.0.1 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# No C++ modules here; the GCC module flags this would add break clang-tidy
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 
 # I think I'll do header-only for now

@@ -9,7 +9,7 @@
 // exactly like the manual describes.
 //
 // The ALU is tested through its ports only, the way the CPU uses it: fill an AluPorts,
-// call Alu::eval_comb(), inspect res8_o / res16_o / sreg_o.
+// call Alu::EvalComb(), inspect res8_o / res16_o / sreg_o.
 //
 // Note on the manual's flag tables: the "not" symbol (¬) does not survive PDF text
 // extraction, so negated operands below follow the manual's prose ("set if there was a
@@ -19,7 +19,7 @@
 #include <cstdint>
 #include <string>
 
-// Alu::eval_comb() is private (implicit: the class has no access specifiers) and the
+// Alu::EvalComb() is private (implicit: the class has no access specifiers) and the
 // source must not be modified. The test therefore includes the ALU header with
 // `class` replaced by `struct`, which makes the members public. avr_config.hpp is
 // included normally beforehand so the standard headers it pulls in are unaffected.
@@ -52,7 +52,7 @@ AluOut RunAlu(AluOperation op, uint8_t rd, uint8_t rr, uint16_t pair = 0, uint8_
   p.pair_val_i = pair;
   p.imm6_i = imm;
   p.sreg_i = sreg;
-  Alu::eval_comb(p);
+  Alu::EvalComb(p);
   return {p.res8_o, p.res16_o, p.sreg_o};
 }
 
@@ -193,10 +193,10 @@ constexpr Ref16 Word(uint8_t old_sreg, uint16_t pair, uint8_t k, bool add) noexc
 // I,T,H,S,V,N unchanged. Result always in R1:R0 (never Rd).
 // C = bit 15 of the product BEFORE the FMUL left shift; Z = final result == 0.
 constexpr Ref16 Mul(uint8_t old_sreg, AluOperation op, uint8_t rd, uint8_t rr) noexcept {
-  const bool rd_signed = op == AluOperation::MulS || op == AluOperation::MulSU ||
-                         op == AluOperation::FMulS || op == AluOperation::FMulSU;
-  const bool rr_signed = op == AluOperation::MulS || op == AluOperation::FMulS;
-  const bool frac = op == AluOperation::FMulU || op == AluOperation::FMulS || op == AluOperation::FMulSU;
+  const bool rd_signed = op == AluOperation::kMulS || op == AluOperation::kMulSu ||
+                         op == AluOperation::kFMulS || op == AluOperation::kFMulSu;
+  const bool rr_signed = op == AluOperation::kMulS || op == AluOperation::kFMulS;
+  const bool frac = op == AluOperation::kFMulU || op == AluOperation::kFMulS || op == AluOperation::kFMulSu;
 
   const int16_t a = rd_signed ? static_cast<int16_t>(static_cast<int8_t>(rd))
                               : static_cast<int16_t>(rd);
@@ -263,7 +263,7 @@ constexpr uint8_t kSregPatterns[] = {0x00, 0xFF, 0x80, 0x40, 0x20, 0x01};
 TEST_CASE("ALU: PassRd leaves Rd and the whole SREG untouched") {
   for (uint8_t sreg : kSregPatterns) {
     for (uint8_t rd : {UINT8_C(0x00), UINT8_C(0xA5), UINT8_C(0xFF)}) {
-      const auto got = RunAlu(AluOperation::PassRd, rd, 0x3C, 0, 0, sreg);
+      const auto got = RunAlu(AluOperation::kPassRd, rd, 0x3C, 0, 0, sreg);
       CAPTURE(rd); CAPTURE(sreg);
       CHECK(got.res8 == rd);
       CHECK(got.sreg == sreg);
@@ -274,7 +274,7 @@ TEST_CASE("ALU: PassRd leaves Rd and the whole SREG untouched") {
 TEST_CASE("ALU: PassRr (MOV) copies Rr and leaves the SREG untouched") {
   for (uint8_t sreg : kSregPatterns) {
     for (uint8_t rr : {UINT8_C(0x00), UINT8_C(0x5A), UINT8_C(0xFF)}) {
-      const auto got = RunAlu(AluOperation::PassRr, 0x11, rr, 0, 0, sreg);
+      const auto got = RunAlu(AluOperation::kPassRr, 0x11, rr, 0, 0, sreg);
       CAPTURE(rr); CAPTURE(sreg);
       CHECK(got.res8 == rr);
       CHECK(got.sreg == sreg);
@@ -287,7 +287,7 @@ TEST_CASE("ALU: PassImm (LDI/SER) loads the immediate and leaves the SREG untouc
   // through the rr_val_i port. This test pins that convention down.
   for (uint8_t sreg : kSregPatterns) {
     for (uint8_t k : {UINT8_C(0x00), UINT8_C(0xFF), UINT8_C(0xC0)}) {
-      const auto got = RunAlu(AluOperation::PassImm, 0x11, k, 0, 0, sreg);
+      const auto got = RunAlu(AluOperation::kPassImm, 0x11, k, 0, 0, sreg);
       CAPTURE(k); CAPTURE(sreg);
       CHECK(got.res8 == k);
       CHECK(got.sreg == sreg);
@@ -302,21 +302,21 @@ TEST_CASE("ALU: PassImm (LDI/SER) loads the immediate and leaves the SREG untouc
 TEST_CASE("ALU: ADD golden vectors from the manual") {
   // 0xFF + 0x01 = 0x00: carry out (C=1), zero (Z=1), half carry from bit 3 (H=1).
   {
-    const auto got = RunAlu(AluOperation::Add, 0xFF, 0x01, 0, 0, 0x00);
+    const auto got = RunAlu(AluOperation::kAdd, 0xFF, 0x01, 0, 0, 0x00);
     CAPTURE(got.res8); CAPTURE(got.sreg);
     CHECK(got.res8 == 0x00);
     CHECK((got.sreg & 0xFF) == (manual::H(1) | manual::Z(1) | manual::C(1)));
   }
   // 0x7F + 0x01 = 0x80: signed overflow (V=1), N=1, no carry, H=1 (bit 3 borrow-free carry).
   {
-    const auto got = RunAlu(AluOperation::Add, 0x7F, 0x01, 0, 0, 0x00);
+    const auto got = RunAlu(AluOperation::kAdd, 0x7F, 0x01, 0, 0, 0x00);
     CAPTURE(got.res8); CAPTURE(got.sreg);
     CHECK(got.res8 == 0x80);
     CHECK((got.sreg & 0xFF) == (manual::H(1) | manual::V(1) | manual::N(1)));
   }
   // 0x05 + 0x0A = 0x0F with no flags: nothing set.
   {
-    const auto got = RunAlu(AluOperation::Add, 0x05, 0x0A, 0, 0, 0x00);
+    const auto got = RunAlu(AluOperation::kAdd, 0x05, 0x0A, 0, 0, 0x00);
     CAPTURE(got.res8); CAPTURE(got.sreg);
     CHECK(got.res8 == 0x0F);
     CHECK(got.sreg == 0x00);
@@ -325,13 +325,13 @@ TEST_CASE("ALU: ADD golden vectors from the manual") {
 
 TEST_CASE("ALU: ADC adds the old carry flag (manual 6.1)") {
   // 0x05 + 0x0A + C(=1) = 0x10, H=1 (carry from bit 3: 0x0A has bit3 set, result does not).
-  const auto got = RunAlu(AluOperation::Adc, 0x05, 0x0A, 0, 0, 0x01);
+  const auto got = RunAlu(AluOperation::kAdc, 0x05, 0x0A, 0, 0, 0x01);
   CAPTURE(got.res8); CAPTURE(got.sreg);
   CHECK(got.res8 == 0x10);
   CHECK((got.sreg & 0xFF) == manual::H(1));
 
   // ADD must NOT use the carry: same operands, C=1 in SREG, result stays 0x0F.
-  const auto no_carry = RunAlu(AluOperation::Add, 0x05, 0x0A, 0, 0, 0x01);
+  const auto no_carry = RunAlu(AluOperation::kAdd, 0x05, 0x0A, 0, 0, 0x01);
   CHECK(no_carry.res8 == 0x0F);
 }
 
@@ -339,7 +339,7 @@ TEST_CASE("ALU: ADD/ADC match the manual's formulas for all operand pairs") {
   MismatchLog log;
   for (uint8_t sreg : kSregPatterns) {
     ForAllPairs([&](uint8_t rd, uint8_t rr) {
-      const auto got = RunAlu(AluOperation::Add, rd, rr, 0, 0, sreg);
+      const auto got = RunAlu(AluOperation::kAdd, rd, rr, 0, 0, sreg);
       const auto want = manual::Add(sreg, rd, rr, false);
       if (got.res8 != want.res || got.sreg != want.sreg) {
         log.Note("ADD rd=" + Hex(rd) + " rr=" + Hex(rr) + " sreg=" + Hex(sreg) +
@@ -348,7 +348,7 @@ TEST_CASE("ALU: ADD/ADC match the manual's formulas for all operand pairs") {
       }
       // ADC with the carry taken from the old SREG.
       const bool cin = manual::B(sreg, 0);
-      const auto got_adc = RunAlu(AluOperation::Adc, rd, rr, 0, 0, sreg);
+      const auto got_adc = RunAlu(AluOperation::kAdc, rd, rr, 0, 0, sreg);
       const auto want_adc = manual::Add(sreg, rd, rr, cin);
       if (got_adc.res8 != want_adc.res || got_adc.sreg != want_adc.sreg) {
         log.Note("ADC rd=" + Hex(rd) + " rr=" + Hex(rr) + " sreg=" + Hex(sreg) +
@@ -368,14 +368,14 @@ TEST_CASE("ALU: ADD/ADC match the manual's formulas for all operand pairs") {
 TEST_CASE("ALU: SUB golden vectors from the manual") {
   // 0x05 - 0x0A: borrow (C=1), N=1, H=1 (borrow from bit 3), S=1.
   {
-    const auto got = RunAlu(AluOperation::Sub, 0x05, 0x0A, 0, 0, 0x00);
+    const auto got = RunAlu(AluOperation::kSub, 0x05, 0x0A, 0, 0, 0x00);
     CAPTURE(got.res8); CAPTURE(got.sreg);
     CHECK(got.res8 == 0xFB);
     CHECK((got.sreg & 0xFF) == (manual::H(1) | manual::S(1) | manual::N(1) | manual::C(1)));
   }
   // 0x80 - 0x01 = 0x7F: signed overflow (V=1), N=0, S=1, H=1 (borrow from bit 3).
   {
-    const auto got = RunAlu(AluOperation::Sub, 0x80, 0x01, 0, 0, 0x00);
+    const auto got = RunAlu(AluOperation::kSub, 0x80, 0x01, 0, 0, 0x00);
     CAPTURE(got.res8); CAPTURE(got.sreg);
     CHECK(got.res8 == 0x7F);
     CHECK((got.sreg & 0xFF) == (manual::H(1) | manual::S(1) | manual::V(1)));
@@ -383,13 +383,13 @@ TEST_CASE("ALU: SUB golden vectors from the manual") {
 }
 
 TEST_CASE("ALU: CP/CPC do not write Rd, they only update flags") {
-  const auto got = RunAlu(AluOperation::Cp, 0x07, 0x07, 0, 0, 0x00);
+  const auto got = RunAlu(AluOperation::kCp, 0x07, 0x07, 0, 0, 0x00);
   CAPTURE(got.res8); CAPTURE(got.sreg);
   CHECK(got.res8 == 0x07);  // Rd unchanged
   CHECK((got.sreg & 0xFF) == manual::Z(1));
 
   // 0x07 - 0x08 borrows: H=1, S=1, N=1, C=1, Z=0.
-  const auto ne = RunAlu(AluOperation::Cp, 0x07, 0x08, 0, 0, 0x00);
+  const auto ne = RunAlu(AluOperation::kCp, 0x07, 0x08, 0, 0, 0x00);
   CHECK(ne.res8 == 0x07);
   CHECK((ne.sreg & 0xFF) == (manual::H(1) | manual::S(1) | manual::N(1) | manual::C(1)));
 }
@@ -399,7 +399,7 @@ TEST_CASE("ALU: the Z quirk of SBC/CPC keeps the old Z when the result is zero")
   // cleared otherwise."  0x10 - 0x0F - C(1) = 0, with H=1 (borrow from bit 3).
   // Old Z = 0  ->  Z stays 0.
   {
-    const auto got = RunAlu(AluOperation::Sbc, 0x10, 0x0F, 0, 0, 0x01);  // C=1
+    const auto got = RunAlu(AluOperation::kSbc, 0x10, 0x0F, 0, 0, 0x01);  // C=1
     CAPTURE(got.sreg);
     CHECK(got.res8 == 0x00);
     CHECK(manual::B(got.sreg, 1) == false);  // Z preserved as 0
@@ -407,30 +407,30 @@ TEST_CASE("ALU: the Z quirk of SBC/CPC keeps the old Z when the result is zero")
   }
   // Old Z = 1  ->  Z stays 1.
   {
-    const auto got = RunAlu(AluOperation::Sbc, 0x10, 0x0F, 0, 0, 0x03);  // Z|C
+    const auto got = RunAlu(AluOperation::kSbc, 0x10, 0x0F, 0, 0, 0x03);  // Z|C
     CAPTURE(got.sreg);
     CHECK(got.res8 == 0x00);
     CHECK(manual::B(got.sreg, 1) == true);
   }
   // Result non-zero -> Z cleared even if it was set before.
   {
-    const auto got = RunAlu(AluOperation::Sbc, 0x11, 0x0F, 0, 0, 0x03);
+    const auto got = RunAlu(AluOperation::kSbc, 0x11, 0x0F, 0, 0, 0x03);
     CAPTURE(got.sreg);
     CHECK(got.res8 == 0x01);
     CHECK(manual::B(got.sreg, 1) == false);
   }
   // CPC behaves the same but does not write Rd.
   {
-    const auto got = RunAlu(AluOperation::Cpc, 0x10, 0x0F, 0, 0, 0x01);
+    const auto got = RunAlu(AluOperation::kCpc, 0x10, 0x0F, 0, 0, 0x01);
     CAPTURE(got.res8); CAPTURE(got.sreg);
     CHECK(got.res8 == 0x10);  // Rd unchanged
     CHECK(manual::B(got.sreg, 1) == false);
   }
   // SUB/CP do NOT have the quirk: equal operands set Z regardless of old Z.
   {
-    const auto got = RunAlu(AluOperation::Cp, 0x07, 0x07, 0, 0, 0x00);
+    const auto got = RunAlu(AluOperation::kCp, 0x07, 0x07, 0, 0, 0x00);
     CHECK(manual::B(got.sreg, 1) == true);
-    const auto sub = RunAlu(AluOperation::Sub, 0x07, 0x07, 0, 0, 0x00);
+    const auto sub = RunAlu(AluOperation::kSub, 0x07, 0x07, 0, 0, 0x00);
     CHECK(sub.res8 == 0x00);
     CHECK(manual::B(sub.sreg, 1) == true);
   }
@@ -443,10 +443,10 @@ TEST_CASE("ALU: SUB/SBC/CP/CPC match the manual's formulas for all operand pairs
     ForAllPairs([&](uint8_t rd, uint8_t rr) {
       struct Op { AluOperation op; bool use_c; bool keep_z; bool write; };
       const Op ops[] = {
-          {AluOperation::Sub, false, false, true},
-          {AluOperation::Sbc, cin, true, true},
-          {AluOperation::Cp, false, false, false},
-          {AluOperation::Cpc, cin, true, false},
+          {AluOperation::kSub, false, false, true},
+          {AluOperation::kSbc, cin, true, true},
+          {AluOperation::kCp, false, false, false},
+          {AluOperation::kCpc, cin, true, false},
       };
       for (const auto& o : ops) {
         const auto got = RunAlu(o.op, rd, rr, 0, 0, sreg);
@@ -471,7 +471,7 @@ TEST_CASE("ALU: SUB/SBC/CP/CPC match the manual's formulas for all operand pairs
 TEST_CASE("ALU: AND/OR/EOR clear V but leave H and C untouched") {
   // AND 0xF0 & 0x3C = 0x30: V=0, N=0, Z=0; H and C preserved from the old SREG.
   {
-    const auto got = RunAlu(AluOperation::And, 0xF0, 0x3C, 0, 0, 0xFF);  // all flags set before
+    const auto got = RunAlu(AluOperation::kAnd, 0xF0, 0x3C, 0, 0, 0xFF);  // all flags set before
     CAPTURE(got.sreg);
     CHECK(got.res8 == 0x30);
     CHECK(manual::B(got.sreg, 3) == false);  // V cleared
@@ -482,14 +482,14 @@ TEST_CASE("ALU: AND/OR/EOR clear V but leave H and C untouched") {
   }
   // EOR 0x55 ^ 0x55 = 0x00: Z=1, V=0, H and C preserved.
   {
-    const auto got = RunAlu(AluOperation::Eor, 0x55, 0x55, 0, 0, 0x21);  // H|C set before
+    const auto got = RunAlu(AluOperation::kEor, 0x55, 0x55, 0, 0, 0x21);  // H|C set before
     CAPTURE(got.sreg);
     CHECK(got.res8 == 0x00);
     CHECK((got.sreg & 0xFF) == (manual::Z(1) | manual::H(1) | manual::C(1)));
   }
   // OR 0xF0 | 0x0F = 0xFF: N=1, Z=0, V=0, S=N⊕V=1; H and C preserved.
   {
-    const auto got = RunAlu(AluOperation::Or, 0xF0, 0x0F, 0, 0, 0x00);
+    const auto got = RunAlu(AluOperation::kOr, 0xF0, 0x0F, 0, 0, 0x00);
     CAPTURE(got.sreg);
     CHECK(got.res8 == 0xFF);
     CHECK((got.sreg & 0xFF) == (manual::S(1) | manual::N(1)));
@@ -502,9 +502,9 @@ TEST_CASE("ALU: AND/OR/EOR match the manual for all operand pairs") {
     ForAllPairs([&](uint8_t rd, uint8_t rr) {
       struct Op { AluOperation op; uint8_t res; };
       const Op ops[] = {
-          {AluOperation::And, static_cast<uint8_t>(rd & rr)},
-          {AluOperation::Or, static_cast<uint8_t>(rd | rr)},
-          {AluOperation::Eor, static_cast<uint8_t>(rd ^ rr)},
+          {AluOperation::kAnd, static_cast<uint8_t>(rd & rr)},
+          {AluOperation::kOr, static_cast<uint8_t>(rd | rr)},
+          {AluOperation::kEor, static_cast<uint8_t>(rd ^ rr)},
       };
       for (const auto& o : ops) {
         const auto got = RunAlu(o.op, rd, rr, 0, 0, sreg);
@@ -528,14 +528,14 @@ TEST_CASE("ALU: AND/OR/EOR match the manual for all operand pairs") {
 TEST_CASE("ALU: COM inverts Rd, sets C, clears V, keeps H") {
   // COM 0x00 = 0xFF: C=1, N=1, Z=0, V=0; H preserved.
   {
-    const auto got = RunAlu(AluOperation::Com, 0x00, 0, 0, 0, 0x20);  // H set before
+    const auto got = RunAlu(AluOperation::kCom, 0x00, 0, 0, 0, 0x20);  // H set before
     CAPTURE(got.sreg);
     CHECK(got.res8 == 0xFF);
     CHECK((got.sreg & 0xFF) == (manual::H(1) | manual::S(1) | manual::N(1) | manual::C(1)));
   }
   // COM 0xFF = 0x00: Z=1, N=0, C=1.
   {
-    const auto got = RunAlu(AluOperation::Com, 0xFF, 0, 0, 0, 0x00);
+    const auto got = RunAlu(AluOperation::kCom, 0xFF, 0, 0, 0, 0x00);
     CAPTURE(got.sreg);
     CHECK(got.res8 == 0x00);
     CHECK((got.sreg & 0xFF) == (manual::Z(1) | manual::C(1)));
@@ -545,21 +545,21 @@ TEST_CASE("ALU: COM inverts Rd, sets C, clears V, keeps H") {
 TEST_CASE("ALU: NEG golden vectors from the manual") {
   // NEG 0x05 = 0xFB: H=1 (R3|Rd3), N=1, C=1 (borrow), V=0, S=1.
   {
-    const auto got = RunAlu(AluOperation::Neg, 0x05, 0, 0, 0, 0x00);
+    const auto got = RunAlu(AluOperation::kNeg, 0x05, 0, 0, 0, 0x00);
     CAPTURE(got.res8); CAPTURE(got.sreg);
     CHECK(got.res8 == 0xFB);
     CHECK((got.sreg & 0xFF) == (manual::H(1) | manual::S(1) | manual::N(1) | manual::C(1)));
   }
   // NEG 0x80 = 0x80: the only overflow case (V=1), C=1, N=1, S=0.
   {
-    const auto got = RunAlu(AluOperation::Neg, 0x80, 0, 0, 0, 0x00);
+    const auto got = RunAlu(AluOperation::kNeg, 0x80, 0, 0, 0, 0x00);
     CAPTURE(got.res8); CAPTURE(got.sreg);
     CHECK(got.res8 == 0x80);
     CHECK((got.sreg & 0xFF) == (manual::V(1) | manual::N(1) | manual::C(1)));
   }
   // NEG 0x00 = 0x00: Z=1, C=0 (no borrow), everything else clear.
   {
-    const auto got = RunAlu(AluOperation::Neg, 0x00, 0, 0, 0, 0x00);
+    const auto got = RunAlu(AluOperation::kNeg, 0x00, 0, 0, 0, 0x00);
     CAPTURE(got.sreg);
     CHECK(got.res8 == 0x00);
     CHECK((got.sreg & 0xFF) == manual::Z(1));
@@ -570,7 +570,7 @@ TEST_CASE("ALU: NEG matches the manual for all operand values") {
   MismatchLog log;
   for (uint8_t sreg : kSregPatterns) {
     ForAllPairs([&](uint8_t rd, uint8_t) {
-      const auto got = RunAlu(AluOperation::Neg, rd, 0, 0, 0, sreg);
+      const auto got = RunAlu(AluOperation::kNeg, rd, 0, 0, 0, sreg);
       const auto want = manual::Neg(sreg, rd);
       if (got.res8 != want.res || got.sreg != want.sreg) {
         log.Note("NEG rd=" + Hex(rd) + " sreg=" + Hex(sreg) +
@@ -590,7 +590,7 @@ TEST_CASE("ALU: NEG matches the manual for all operand values") {
 TEST_CASE("ALU: INC/DEC golden vectors and flag preservation") {
   // INC 0x7F = 0x80: V=1, N=1; H and C must keep their old values.
   {
-    const auto got = RunAlu(AluOperation::Inc, 0x7F, 0, 0, 0, 0x21);  // H|C set before
+    const auto got = RunAlu(AluOperation::kInc, 0x7F, 0, 0, 0, 0x21);  // H|C set before
     CAPTURE(got.sreg);
     CHECK(got.res8 == 0x80);
     CHECK(manual::B(got.sreg, 3) == true);   // V
@@ -600,7 +600,7 @@ TEST_CASE("ALU: INC/DEC golden vectors and flag preservation") {
   }
   // DEC 0x00 = 0xFF: N=1, V=0; H and C unchanged.
   {
-    const auto got = RunAlu(AluOperation::Dec, 0x00, 0, 0, 0, 0x21);
+    const auto got = RunAlu(AluOperation::kDec, 0x00, 0, 0, 0, 0x21);
     CAPTURE(got.sreg);
     CHECK(got.res8 == 0xFF);
     CHECK(manual::B(got.sreg, 3) == false);  // V
@@ -610,7 +610,7 @@ TEST_CASE("ALU: INC/DEC golden vectors and flag preservation") {
   }
   // INC 0xFF = 0x00: Z=1, N=0, V=0.
   {
-    const auto got = RunAlu(AluOperation::Inc, 0xFF, 0, 0, 0, 0x00);
+    const auto got = RunAlu(AluOperation::kInc, 0xFF, 0, 0, 0, 0x00);
     CHECK(got.res8 == 0x00);
     CHECK((got.sreg & 0xFF) == manual::Z(1));
   }
@@ -621,7 +621,7 @@ TEST_CASE("ALU: INC/DEC match the manual for all operand values") {
   for (uint8_t sreg : kSregPatterns) {
     ForAllPairs([&](uint8_t rd, uint8_t) {
       for (bool inc : {false, true}) {
-        const auto op = inc ? AluOperation::Inc : AluOperation::Dec;
+        const auto op = inc ? AluOperation::kInc : AluOperation::kDec;
         const auto got = RunAlu(op, rd, 0, 0, 0, sreg);
         const auto want = manual::IncDec(sreg, rd, inc);
         if (got.res8 != want.res || got.sreg != want.sreg) {
@@ -642,7 +642,7 @@ TEST_CASE("ALU: INC/DEC match the manual for all operand values") {
 
 TEST_CASE("ALU: LSR shifts in 0 and moves bit 0 to C") {
   // LSR 0x01 = 0x00: C=1, Z=1, N=0, V=N⊕C=1, S=N⊕V=1, H unchanged.
-  const auto got = RunAlu(AluOperation::Lsr, 0x01, 0, 0, 0, 0x00);
+  const auto got = RunAlu(AluOperation::kLsr, 0x01, 0, 0, 0, 0x00);
   CAPTURE(got.res8); CAPTURE(got.sreg);
   CHECK(got.res8 == 0x00);
   CHECK((got.sreg & 0xFF) == (manual::S(1) | manual::V(1) | manual::Z(1) | manual::C(1)));
@@ -650,20 +650,20 @@ TEST_CASE("ALU: LSR shifts in 0 and moves bit 0 to C") {
 
 TEST_CASE("ALU: ROR rotates the old carry flag into bit 7") {
   // ROR 0x01 with C=1: bit 7 ← 1, so result is 0x80; C ← Rd0 = 1; N=1; V=N⊕C=0.
-  const auto got = RunAlu(AluOperation::Ror, 0x01, 0, 0, 0, 0x01);
+  const auto got = RunAlu(AluOperation::kRor, 0x01, 0, 0, 0, 0x01);
   CAPTURE(got.res8); CAPTURE(got.sreg);
   CHECK(got.res8 == 0x80);
   CHECK((got.sreg & 0xFF) == (manual::S(1) | manual::N(1) | manual::C(1)));
 
   // ROR 0x02 with C=0: result 0x01, C ← Rd0 = 0.
-  const auto no_c = RunAlu(AluOperation::Ror, 0x02, 0, 0, 0, 0x00);
+  const auto no_c = RunAlu(AluOperation::kRor, 0x02, 0, 0, 0, 0x00);
   CHECK(no_c.res8 == 0x01);
   CHECK((no_c.sreg & 0xFF) == 0x00);
 }
 
 TEST_CASE("ALU: ASR shifts in bit 7 and keeps the sign") {
   // ASR 0x81 = 0xC0: bit 7 ← 1, C ← Rd0 = 1, N=1, V=0, S=1.
-  const auto got = RunAlu(AluOperation::Asr, 0x81, 0, 0, 0, 0x00);
+  const auto got = RunAlu(AluOperation::kAsr, 0x81, 0, 0, 0, 0x00);
   CAPTURE(got.res8); CAPTURE(got.sreg);
   CHECK(got.res8 == 0xC0);
   CHECK((got.sreg & 0xFF) == (manual::S(1) | manual::N(1) | manual::C(1)));
@@ -675,9 +675,9 @@ TEST_CASE("ALU: LSR/ROR/ASR match the manual for all operand values and old carr
     ForAllPairs([&](uint8_t rd, uint8_t) {
       struct Op { AluOperation op; manual::ShiftKind kind; };
       const Op ops[] = {
-          {AluOperation::Lsr, manual::ShiftKind::Lsr},
-          {AluOperation::Ror, manual::ShiftKind::Ror},
-          {AluOperation::Asr, manual::ShiftKind::Asr},
+          {AluOperation::kLsr, manual::ShiftKind::Lsr},
+          {AluOperation::kRor, manual::ShiftKind::Ror},
+          {AluOperation::kAsr, manual::ShiftKind::Asr},
       };
       for (const auto& o : ops) {
         const auto got = RunAlu(o.op, rd, 0, 0, 0, sreg);
@@ -701,7 +701,7 @@ TEST_CASE("ALU: LSR/ROR/ASR match the manual for all operand values and old carr
 TEST_CASE("ALU: SWAP exchanges the nibbles and touches no flags") {
   for (uint8_t sreg : kSregPatterns) {
     for (uint8_t rd : {UINT8_C(0x12), UINT8_C(0xF0), UINT8_C(0xA5), UINT8_C(0x00)}) {
-      const auto got = RunAlu(AluOperation::Swap, rd, 0, 0, 0, sreg);
+      const auto got = RunAlu(AluOperation::kSwap, rd, 0, 0, 0, sreg);
       CAPTURE(rd); CAPTURE(sreg);
       CHECK(got.res8 == static_cast<uint8_t>((rd << 4) | (rd >> 4)));
       CHECK(got.sreg == sreg);
@@ -716,21 +716,21 @@ TEST_CASE("ALU: SWAP exchanges the nibbles and touches no flags") {
 TEST_CASE("ALU: ADIW golden vectors from the manual") {
   // ADIW 0x7FFF, 1 = 0x8000: signed overflow V=1, N=1, no carry, S=0.
   {
-    const auto got = RunAlu(AluOperation::Adiw, 0, 0, 0x7FFF, 1, 0x00);
+    const auto got = RunAlu(AluOperation::kAdiw, 0, 0, 0x7FFF, 1, 0x00);
     CAPTURE(got.res16); CAPTURE(got.sreg);
     CHECK(got.res16 == 0x8000);
     CHECK((got.sreg & 0xFF) == (manual::V(1) | manual::N(1)));
   }
   // ADIW 0xFFC1, 63 = 0x10000 -> 0x0000: carry out C=1, Z=1, V=0.
   {
-    const auto got = RunAlu(AluOperation::Adiw, 0, 0, 0xFFC1, 63, 0x00);
+    const auto got = RunAlu(AluOperation::kAdiw, 0, 0, 0xFFC1, 63, 0x00);
     CAPTURE(got.res16); CAPTURE(got.sreg);
     CHECK(got.res16 == 0x0000);
     CHECK((got.sreg & 0xFF) == (manual::Z(1) | manual::C(1)));
   }
   // ADIW 0x1234, 0x0F = 0x1243: no flags, H preserved.
   {
-    const auto got = RunAlu(AluOperation::Adiw, 0, 0, 0x1234, 0x0F, 0x20);
+    const auto got = RunAlu(AluOperation::kAdiw, 0, 0, 0x1234, 0x0F, 0x20);
     CAPTURE(got.res16); CAPTURE(got.sreg);
     CHECK(got.res16 == 0x1243);
     CHECK((got.sreg & 0xFF) == manual::H(1));  // only H survives, everything else clears
@@ -740,14 +740,14 @@ TEST_CASE("ALU: ADIW golden vectors from the manual") {
 TEST_CASE("ALU: SBIW golden vectors from the manual") {
   // SBIW 0x0001, 2 = 0xFFFF: borrow C=1, N=1, S=1, V=0.
   {
-    const auto got = RunAlu(AluOperation::Sbiw, 0, 0, 0x0001, 2, 0x00);
+    const auto got = RunAlu(AluOperation::kSbiw, 0, 0, 0x0001, 2, 0x00);
     CAPTURE(got.res16); CAPTURE(got.sreg);
     CHECK(got.res16 == 0xFFFF);
     CHECK((got.sreg & 0xFF) == (manual::S(1) | manual::N(1) | manual::C(1)));
   }
   // SBIW 0x8000, 1 = 0x7FFF: signed overflow V=1, S=1, no carry.
   {
-    const auto got = RunAlu(AluOperation::Sbiw, 0, 0, 0x8000, 1, 0x00);
+    const auto got = RunAlu(AluOperation::kSbiw, 0, 0, 0x8000, 1, 0x00);
     CAPTURE(got.res16); CAPTURE(got.sreg);
     CHECK(got.res16 == 0x7FFF);
     CHECK((got.sreg & 0xFF) == (manual::S(1) | manual::V(1)));
@@ -761,14 +761,14 @@ TEST_CASE("ALU: ADIW/SBIW match the manual around the 16-bit boundaries") {
   for (uint8_t sreg : kSregPatterns) {
     for (uint16_t pair : pairs) {
       for (uint8_t k = 0; k <= 63; ++k) {
-        const auto got_add = RunAlu(AluOperation::Adiw, 0, 0, pair, k, sreg);
+        const auto got_add = RunAlu(AluOperation::kAdiw, 0, 0, pair, k, sreg);
         const auto want_add = manual::Word(sreg, pair, k, true);
         if (got_add.res16 != want_add.res || got_add.sreg != want_add.sreg) {
           log.Note("ADIW pair=" + Hex(pair) + " K=" + std::to_string(k) + " sreg=" + Hex(sreg) +
                    ": got res=" + Hex(got_add.res16) + " sreg=" + Hex(got_add.sreg) +
                    ", want res=" + Hex(want_add.res) + " sreg=" + Hex(want_add.sreg));
         }
-        const auto got_sub = RunAlu(AluOperation::Sbiw, 0, 0, pair, k, sreg);
+        const auto got_sub = RunAlu(AluOperation::kSbiw, 0, 0, pair, k, sreg);
         const auto want_sub = manual::Word(sreg, pair, k, false);
         if (got_sub.res16 != want_sub.res || got_sub.sreg != want_sub.sreg) {
           log.Note("SBIW pair=" + Hex(pair) + " K=" + std::to_string(k) + " sreg=" + Hex(sreg) +
@@ -789,7 +789,7 @@ TEST_CASE("ALU: ADIW/SBIW match the manual around the 16-bit boundaries") {
 TEST_CASE("ALU: MUL writes the 16-bit product to R1:R0 and updates only Z and C") {
   // MUL 0xFF x 0xFF = 0xFE01: C = bit 15 = 1, Z = 0; H,S,V,N must be preserved.
   {
-    const auto got = RunAlu(AluOperation::MulU, 0xFF, 0xFF);
+    const auto got = RunAlu(AluOperation::kMulU, 0xFF, 0xFF);
     CAPTURE(got.res16); CAPTURE(got.sreg);
     CHECK(got.res16 == 0xFE01);
     CHECK(got.res8 == 0);  // the product never lands in Rd
@@ -797,7 +797,7 @@ TEST_CASE("ALU: MUL writes the 16-bit product to R1:R0 and updates only Z and C"
   }
   // Same, but with every flag set before: only Z and C may change.
   {
-    const auto got = RunAlu(AluOperation::MulU, 0xFF, 0xFF, 0, 0, 0xFF);
+    const auto got = RunAlu(AluOperation::kMulU, 0xFF, 0xFF, 0, 0, 0xFF);
     CAPTURE(got.sreg);
     CHECK(got.res16 == 0xFE01);
     CHECK((got.sreg & 0xFF) == (manual::I(1) | manual::T(1) | manual::H(1) | manual::S(1) |
@@ -805,7 +805,7 @@ TEST_CASE("ALU: MUL writes the 16-bit product to R1:R0 and updates only Z and C"
   }
   // MUL 0x00 x 0x33 = 0x0000: Z=1, C=0.
   {
-    const auto got = RunAlu(AluOperation::MulU, 0x00, 0x33);
+    const auto got = RunAlu(AluOperation::kMulU, 0x00, 0x33);
     CHECK(got.res16 == 0x0000);
     CHECK((got.sreg & 0xFF) == manual::Z(1));
   }
@@ -814,14 +814,14 @@ TEST_CASE("ALU: MUL writes the 16-bit product to R1:R0 and updates only Z and C"
 TEST_CASE("ALU: signed multiply golden vectors (MULS, MULSU)") {
   // MULS 0x80 x 0x02 = (-128) x 2 = -256 = 0xFF00: C=1, Z=0.
   {
-    const auto got = RunAlu(AluOperation::MulS, 0x80, 0x02);
+    const auto got = RunAlu(AluOperation::kMulS, 0x80, 0x02);
     CAPTURE(got.res16); CAPTURE(got.sreg);
     CHECK(got.res16 == 0xFF00);
     CHECK((got.sreg & 0xFF) == manual::C(1));
   }
   // MULSU 0x80 x 0xFF = (-128) x 255 = -32640 = 0x8080: C=1, Z=0.
   {
-    const auto got = RunAlu(AluOperation::MulSU, 0x80, 0xFF);
+    const auto got = RunAlu(AluOperation::kMulSu, 0x80, 0xFF);
     CAPTURE(got.res16); CAPTURE(got.sreg);
     CHECK(got.res16 == 0x8080);
     CHECK((got.sreg & 0xFF) == manual::C(1));
@@ -831,21 +831,21 @@ TEST_CASE("ALU: signed multiply golden vectors (MULS, MULSU)") {
 TEST_CASE("ALU: fractional multiply shifts the product left, C comes from bit 15 before the shift") {
   // FMUL 0xC0 x 0xC0 = 36864 = 0x9000; shifted: 0x2000. C = bit 15 of 0x9000 = 1.
   {
-    const auto got = RunAlu(AluOperation::FMulU, 0xC0, 0xC0);
+    const auto got = RunAlu(AluOperation::kFMulU, 0xC0, 0xC0);
     CAPTURE(got.res16); CAPTURE(got.sreg);
     CHECK(got.res16 == 0x2000);
     CHECK((got.sreg & 0xFF) == manual::C(1));
   }
   // FMULS 0x40 x 0x40 = (-64) x (-64) = 4096 = 0x1000; shifted: 0x2000. C = 0.
   {
-    const auto got = RunAlu(AluOperation::FMulS, 0x40, 0x40);
+    const auto got = RunAlu(AluOperation::kFMulS, 0x40, 0x40);
     CAPTURE(got.res16); CAPTURE(got.sreg);
     CHECK(got.res16 == 0x2000);
     CHECK((got.sreg & 0xFF) == 0x00);
   }
   // FMULSU 0x80 x 0x40 = (-128) x 64 = -8192 = 0xE000; shifted: 0xC000. C = 1.
   {
-    const auto got = RunAlu(AluOperation::FMulSU, 0x80, 0x40);
+    const auto got = RunAlu(AluOperation::kFMulSu, 0x80, 0x40);
     CAPTURE(got.res16); CAPTURE(got.sreg);
     CHECK(got.res16 == 0xC000);
     CHECK((got.sreg & 0xFF) == manual::C(1));
@@ -854,8 +854,8 @@ TEST_CASE("ALU: fractional multiply shifts the product left, C comes from bit 15
 
 TEST_CASE("ALU: all MUL variants match the manual for all operand pairs") {
   MismatchLog log;
-  const AluOperation ops[] = {AluOperation::MulU, AluOperation::MulS, AluOperation::MulSU,
-                              AluOperation::FMulU, AluOperation::FMulS, AluOperation::FMulSU};
+  const AluOperation ops[] = {AluOperation::kMulU, AluOperation::kMulS, AluOperation::kMulSu,
+                              AluOperation::kFMulU, AluOperation::kFMulS, AluOperation::kFMulSu};
   for (uint8_t sreg : {UINT8_C(0x00), UINT8_C(0xFF)}) {  // clean and all-flags-set
     for (AluOperation op : ops) {
       ForAllPairs([&](uint8_t rd, uint8_t rr) {
@@ -881,7 +881,7 @@ TEST_CASE("ALU: BST copies bit b of Rd to T and leaves everything else alone") {
   for (uint8_t b = 0; b < 8; ++b) {
     for (uint8_t rd : {UINT8_C(0x00), UINT8_C(0xFF), UINT8_C(0x94), UINT8_C(0x55)}) {
       for (uint8_t sreg : kSregPatterns) {
-        const auto got = RunAlu(AluOperation::Bst, rd, 0, 0, b, sreg);
+        const auto got = RunAlu(AluOperation::kBst, rd, 0, 0, b, sreg);
         CAPTURE(b); CAPTURE(rd); CAPTURE(sreg); CAPTURE(got.res8); CAPTURE(got.sreg);
         CHECK(got.res8 == rd);  // BST must not change Rd
         CHECK(manual::B(got.sreg, 6) == manual::B(rd, b));  // T ← Rd(b)
@@ -895,7 +895,7 @@ TEST_CASE("ALU: BLD copies T to bit b of Rd and leaves the whole SREG alone") {
   for (uint8_t b = 0; b < 8; ++b) {
     for (uint8_t rd : {UINT8_C(0x00), UINT8_C(0xFF), UINT8_C(0x94), UINT8_C(0x55)}) {
       for (uint8_t t : {UINT8_C(0x00), UINT8_C(0x40)}) {  // T cleared / set
-        const auto got = RunAlu(AluOperation::Bld, rd, 0, 0, b, t);
+        const auto got = RunAlu(AluOperation::kBld, rd, 0, 0, b, t);
         CAPTURE(b); CAPTURE(rd); CAPTURE(t); CAPTURE(got.res8); CAPTURE(got.sreg);
         const uint8_t mask = static_cast<uint8_t>(1U << b);
         const uint8_t want = (t & 0x40) ? static_cast<uint8_t>(rd | mask)
