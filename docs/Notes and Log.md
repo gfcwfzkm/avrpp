@@ -4,6 +4,10 @@ This document will serve both as my notes and my session log. I won't be able to
 
 Whatever interesting quirks, conclusions or things I learn and find out, be it AVR or C++ related, will also be dumped here.
 
+## 30.12.2026
+
+Testing isn't as easy as I hoped, even when it is assisted by a local model! This prompted me to create a very basic set of "assembler functions", such that the local model doesn't continously look up the heavy instruction manual PDFs or try to tinker with the avr-gcc toolchain. It did catch a few issues in the decoder, once I gave it a large context window (and enough time on my slow hardware) to fully write a extensive test suite!
+
 ## 29.12.2026
 
 The register file and alu are done, and it seems like the easy parts are over. The ALU is easy to implement thanks to the detailed instruction manual, and the status register / bits decoding wasn't an issue either with how well it is described. The instruction decoder doesn't seem to be as straight forward. While most instructions are 16-bit large and thus referred as "words", some instructions are 32-bit large, either to cover the full memory range on some larger ATmegas or to support the large memory of some xmegas. Thus, a full 4M words (8MiB) program memory size is in theory possible!
